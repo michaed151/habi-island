@@ -1,7 +1,8 @@
 import React from 'react';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
 
-export type AvatarKey = 'turtle' | 'crab' | 'fish' | 'seal';
+import type { AvatarKey, IconKey } from './artKeys';
+export type { AvatarKey, IconKey };
 export const AVATARS: { key: AvatarKey; label: string }[] = [
   { key: 'turtle', label: '海龜' },
   { key: 'crab', label: '螃蟹' },
@@ -73,7 +74,6 @@ export function Avatar({ kind, size = 76 }: { kind: AvatarKey; size?: number }) 
   );
 }
 
-export type IconKey = 'tooth' | 'shirt' | 'bowl' | 'toy' | 'book' | 'bath' | 'bed' | 'shoe' | 'trash' | 'star';
 export const ICONS: { key: IconKey; label: string }[] = [
   { key: 'tooth', label: '刷牙' },
   { key: 'shirt', label: '穿衣' },
