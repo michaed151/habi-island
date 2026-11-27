@@ -22,6 +22,7 @@ export default function ParentLayout() {
       <Tabs.Screen name="wishes" options={{ title: '願望' }} />
       <Tabs.Screen name="family" options={{ title: '家庭' }} />
       <Tabs.Screen name="task-edit" options={{ href: null }} />
+      <Tabs.Screen name="upgrade" options={{ href: null }} />
     </Tabs>
   );
 }
