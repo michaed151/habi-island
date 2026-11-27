@@ -4,7 +4,9 @@ import { Alert, AppState } from 'react-native';
 import { RuleError } from '@/domain/actions';
 import { emptySnapshot, type Ctx, type Snapshot } from '@/domain/types';
 import { loadDevice, saveDevice, wipeDevice, type DeviceState } from './device';
+import { makeCloudRepo } from './cloudRepo';
 import { localRepo } from './localRepo';
+import { cloudConfigured, supabase } from './supabase';
 import type { Repo } from './repo';
 
 type Mutation = (s: Snapshot, ctx: Ctx) => Snapshot;
@@ -20,6 +22,12 @@ interface StoreValue {
   /** 以孩子身分執行（打卡、申請願望…） */
   actAsKid: (fn: Mutation) => boolean;
   replaceRepo: (repo: Repo) => Promise<void>;
+  /** 登入的雲端帳號（本機模式為 null） */
+  userId: string | null;
+  switchMode: (mode: 'local' | 'cloud') => void;
+  reload: () => Promise<void>;
+  /** 把這台裝置的資料整份上傳到雲端（第一次改用雲端同步時） */
+  uploadLocal: () => Promise<void>;
   /** 大人模式是否已解鎖（只存在記憶體，App 進背景或閒置 5 分鐘後自動上鎖） */
   parentUnlocked: boolean;
   unlockParent: () => void;
@@ -29,8 +37,11 @@ interface StoreValue {
 
 const StoreCtx = createContext<StoreValue | null>(null);
 
-export function StoreProvider({ children, initialRepo = localRepo }: { children: React.ReactNode; initialRepo?: Repo }) {
-  const [repo, setRepo] = useState<Repo>(initialRepo);
+const repoFor = (mode: DeviceState['mode']): Repo => (mode === 'cloud' && cloudConfigured ? makeCloudRepo() : localRepo);
+
+export function StoreProvider({ children }: { children: React.ReactNode }) {
+  const [repo, setRepo] = useState<Repo>(() => repoFor(loadDevice().mode));
+  const [userId, setUserId] = useState<string | null>(null);
   const [snap, setSnap] = useState<Snapshot>(emptySnapshot());
   const [device, setDeviceState] = useState<DeviceState>(loadDevice());
   const [ready, setReady] = useState(false);
@@ -43,14 +54,35 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
     return () => sub.remove();
   }, []);
   const snapRef = useRef(snap);
+  const saveChain = useRef<Promise<void>>(Promise.resolve());
   snapRef.current = snap;
+
+  const setDevice = useCallback((patch: Partial<DeviceState>) => {
+    setDeviceState((d) => {
+      const next = { ...d, ...patch };
+      saveDevice(next);
+      return next;
+    });
+  }, []);
 
   useEffect(() => {
     let off = () => {};
     let alive = true;
     (async () => {
-      const s = await repo.load();
+      let s = emptySnapshot();
+      try {
+        s = await repo.load();
+      } catch (e) {
+        Alert.alert('讀取雲端資料失敗', String((e as Error)?.message ?? e));
+      }
       if (!alive) return;
+      let uid: string | null = null;
+      if (repo.kind === 'cloud' && supabase) {
+        uid = (await supabase.auth.getUser()).data.user?.id ?? null;
+        const me = s.members.find((m) => m.userId && m.userId === uid);
+        if (me) setDevice({ memberId: me.id });
+      }
+      setUserId(uid);
       setSnap(s);
       setReady(true);
       off = repo.subscribe((remote) => setSnap(remote));
@@ -61,13 +93,6 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
     };
   }, [repo]);
 
-  const setDevice = useCallback((patch: Partial<DeviceState>) => {
-    setDeviceState((d) => {
-      const next = { ...d, ...patch };
-      saveDevice(next);
-      return next;
-    });
-  }, []);
 
   const run = useCallback(
     (fn: Mutation, memberId: string | null) => {
@@ -77,9 +102,12 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
         if (next === prev) return true;
         snapRef.current = next;
         setSnap(next);
-        repo.save(prev, next).catch((e) => {
-          Alert.alert('同步失敗', '資料已先存在這台裝置，網路恢復後請再試一次。\n' + String(e?.message ?? e));
-        });
+        // 依序寫入，避免雲端版先寫孩子、後寫家庭造成外鍵錯誤
+        saveChain.current = saveChain.current
+          .then(() => repo.save(prev, next))
+          .catch((e) => {
+            Alert.alert('同步失敗', '這次的變更沒有存到雲端，請確認網路後再操作一次。\n' + String(e?.message ?? e));
+          });
         return true;
       } catch (e) {
         if (e instanceof RuleError) Alert.alert('提醒', e.message);
@@ -109,14 +137,43 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
         setReady(false);
         setRepo(r);
       },
+      userId,
+      switchMode: (mode) => {
+        setDevice({ mode, memberId: null });
+        setReady(false);
+        setRepo(repoFor(mode));
+      },
+      reload: async () => {
+        const s = await repo.load();
+        setSnap(s);
+        if (repo.kind === 'cloud') {
+          const me = s.members.find((m) => m.userId && m.userId === userId);
+          if (me) setDevice({ memberId: me.id });
+        }
+      },
+      uploadLocal: async () => {
+        const local = await localRepo.load();
+        if (!local.family) return;
+        const owned = {
+          ...local,
+          members: local.members.map((m) => (m.role === 'owner' ? { ...m, userId } : m)),
+        };
+        await repo.save(emptySnapshot(), owned);
+        const s = await repo.load();
+        setSnap(s);
+        const me = s.members.find((m) => m.userId === userId);
+        if (me) setDevice({ memberId: me.id });
+      },
       resetAll: async () => {
         await repo.wipe();
+        if (repo.kind === 'cloud') await localRepo.wipe();
         wipeDevice();
+        setRepo(localRepo);
         setDeviceState(loadDevice());
         setSnap(emptySnapshot());
       },
     }),
-    [ready, snap, device, repo, setDevice, run, unlockedAt],
+    [ready, snap, device, repo, setDevice, run, unlockedAt, userId],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

@@ -13,7 +13,7 @@ import { colors, toyEdge } from '@/ui/theme';
 const BANDS: AgeBand[] = ['3-5', '6-8', '9-12'];
 
 export default function Onboarding() {
-  const { snap, actAsParent, setDevice, device, unlockParent } = useStore();
+  const { snap, actAsParent, setDevice, device, unlockParent, userId } = useStore();
   const [step, setStep] = useState<1 | 2 | 3>(snap.family ? (snap.kids.length ? 3 : 2) : 1);
   const [familyName, setFamilyName] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -31,7 +31,7 @@ export default function Onboarding() {
     await setPin(pin);
     let ownerId = '';
     const ok = actAsParent((s, ctx) => {
-      const r = A.createFamily(s, { familyName, ownerName, userId: null }, ctx);
+      const r = A.createFamily(s, { familyName, ownerName, userId }, ctx);
       ownerId = r.ownerId;
       return r.snap;
     });
