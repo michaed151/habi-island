@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "habi-island",
+    "name": "哈比島",
     "slug": "habi-island",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -20,6 +20,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-secure-store"
+    ],
+    "scheme": "habiisland",
+    "experiments": {
+      "typedRoutes": true
     }
   }
 }
