@@ -1,3 +1,4 @@
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import * as A from '@/domain/actions';
@@ -42,6 +43,15 @@ export default function ParentToday() {
           )}
         </Row>
       </Card>
+
+      {snap.wishRequests.some((r) => r.status === 'pending') && (
+        <BigButton
+          title={`有 ${snap.wishRequests.filter((r) => r.status === 'pending').length} 個願望等你同意`}
+          kind="plain"
+          small
+          onPress={() => router.push('/parent/wishes')}
+        />
+      )}
 
       {pending.map((c) => {
         const t = taskOf(c.taskId);
