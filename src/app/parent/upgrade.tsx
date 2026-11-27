@@ -10,11 +10,15 @@ import { colors } from '@/ui/theme';
 const FEATURES = ['大人與孩子不限人數', '共同家長與照顧者角色', '每週報告', '完整成長島與照片佐證打卡'];
 
 export default function Upgrade() {
-  const { actAsParent } = useStore();
+  const { actAsParent, repoKind } = useStore();
   const [plan, setPlan] = useState<ProductKey>('yearly');
 
   async function buy() {
     const r = await purchase(plan);
+    if (r.ok && r.testMode && repoKind === 'cloud') {
+      Alert.alert('測試模式', '雲端版的方案只能由內購伺服器（RevenueCat webhook）更新，測試時請在 Supabase 後台把 families.plan 改成 family。');
+      return;
+    }
     if (r.ok) {
       actAsParent((s, ctx) => A.setPlan(s, 'family', ctx));
       Alert.alert('升級完成', r.testMode ? '（測試模式：未實際扣款）' : '謝謝支持哈比島！');

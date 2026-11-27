@@ -5,7 +5,7 @@ import * as A from '@/domain/actions';
 import { can, canAddAdult, canAddKid, entitlement, kidLocked } from '@/domain/logic';
 import { ROLE_LABEL, type AgeBand, type Role } from '@/domain/types';
 import { useStore, useWho } from '@/data/store';
-import { isValidPin, setPin } from '@/lib/gate';
+import { clearPin, isValidPin, setPin } from '@/lib/gate';
 import { disableReminders, enableReminders } from '@/lib/notify';
 import { Avatar, AVATARS, type AvatarKey } from '@/ui/art';
 import { Badge, BigButton, Body, Card, Chip, Field, H2, Row, Screen } from '@/ui/components';
@@ -13,7 +13,7 @@ import { BackToKids, ParentTitle } from '@/ui/ParentBits';
 import { colors } from '@/ui/theme';
 
 export default function ParentFamily() {
-  const { snap, device, setDevice, actAsParent, repoKind } = useStore();
+  const { snap, device, setDevice, actAsParent, repoKind, resetAll } = useStore();
   const { me } = useWho();
   const now = new Date();
   const e = entitlement(snap.family, now);
@@ -187,6 +187,40 @@ export default function ParentFamily() {
             setNewPin('');
             Alert.alert('已更新', '下次進入大人模式請使用新的 PIN 碼。');
           }}
+        />
+      </Card>
+
+      <Card bg="#FFF6F3" edge="#F1C3B9">
+        <H2>刪除帳號與資料</H2>
+        <Body soft>
+          {isOwner
+            ? '會刪除這個家庭的所有孩子、任務、打卡、星貝與願望紀錄' + (repoKind === 'cloud' ? '，以及你的登入帳號。其他家人也將無法再看到這些資料。' : '。')
+            : '你會退出這個家庭' + (repoKind === 'cloud' ? '並刪除你的登入帳號。' : '。')}
+          無法復原。
+        </Body>
+        <BigButton
+          title={isOwner ? '刪除帳號與所有資料' : '退出並刪除我的帳號'}
+          kind="danger"
+          small
+          onPress={() =>
+            Alert.alert('確定要刪除嗎？', '刪除後無法復原。', [
+              { text: '取消', style: 'cancel' },
+              {
+                text: '永久刪除',
+                style: 'destructive',
+                onPress: async () => {
+                  try {
+                    await disableReminders();
+                    await clearPin();
+                    await resetAll();
+                    router.replace('/');
+                  } catch (e) {
+                    Alert.alert('刪除失敗', String((e as Error)?.message ?? e));
+                  }
+                },
+              },
+            ])
+          }
         />
       </Card>
 
