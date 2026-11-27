@@ -16,7 +16,7 @@ export default function Upgrade() {
   async function buy() {
     const r = await purchase(plan);
     if (r.ok && r.testMode && repoKind === 'cloud') {
-      Alert.alert('測試模式', '雲端版的方案只能由內購伺服器（RevenueCat webhook）更新，測試時請在 Supabase 後台把 families.plan 改成 family。');
+      Alert.alert('測試模式', '雲端版的方案只能由內購伺服器（RevenueCat webhook）更新，測試時請在 Supabase 後台 Table Editor 把 families.plan 改成 family。');
       return;
     }
     if (r.ok) {

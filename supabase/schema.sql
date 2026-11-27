@@ -144,11 +144,12 @@ begin
   end loop;
 end $$;
 
--- ===== 方案欄位只能由伺服器（內購 webhook／service role）修改，App 端改不了 =====
+-- ===== 方案欄位只能由伺服器（後台、內購 webhook／service role）修改，App 端改不了 =====
 create or replace function public.guard_family_plan() returns trigger
 language plpgsql as $$
 begin
-  if coalesce(auth.role(), '') = 'service_role' then return new; end if;
+  -- 只擋 App 端（authenticated／anon）的請求；後台、service role 與內購 webhook 不受限
+  if current_user not in ('authenticated', 'anon') then return new; end if;
   if tg_op = 'INSERT' then
     new.plan := 'trial';
     new.trial_ends_at := now() + interval '7 days';
