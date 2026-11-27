@@ -1,7 +1,12 @@
+import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
+import { useStore } from '@/data/store';
 import { colors } from '@/ui/theme';
 
 export default function ParentLayout() {
+  const { parentUnlocked, snap } = useStore();
+  // 家長閘門：未解鎖一律回到 PIN／生物辨識頁
+  if (!parentUnlocked && snap.kids.length > 0) return <Redirect href="/gate" />;
   return (
     <Tabs
       screenOptions={{

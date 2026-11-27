@@ -1,6 +1,6 @@
 import * as Crypto from 'expo-crypto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
 import { RuleError } from '@/domain/actions';
 import { emptySnapshot, type Ctx, type Snapshot } from '@/domain/types';
 import { loadDevice, saveDevice, wipeDevice, type DeviceState } from './device';
@@ -20,6 +20,10 @@ interface StoreValue {
   /** 以孩子身分執行（打卡、申請願望…） */
   actAsKid: (fn: Mutation) => boolean;
   replaceRepo: (repo: Repo) => Promise<void>;
+  /** 大人模式是否已解鎖（只存在記憶體，App 進背景或閒置 5 分鐘後自動上鎖） */
+  parentUnlocked: boolean;
+  unlockParent: () => void;
+  lockParent: () => void;
   resetAll: () => Promise<void>;
 }
 
@@ -30,6 +34,14 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
   const [snap, setSnap] = useState<Snapshot>(emptySnapshot());
   const [device, setDeviceState] = useState<DeviceState>(loadDevice());
   const [ready, setReady] = useState(false);
+  const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st !== 'active') setUnlockedAt(null);
+    });
+    return () => sub.remove();
+  }, []);
   const snapRef = useRef(snap);
   snapRef.current = snap;
 
@@ -85,8 +97,14 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
       device,
       repoKind: repo.kind,
       setDevice,
-      actAsParent: (fn) => run(fn, device.memberId),
+      actAsParent: (fn) => {
+        if (unlockedAt !== null) setUnlockedAt(Date.now());
+        return run(fn, device.memberId);
+      },
       actAsKid: (fn) => run(fn, null),
+      parentUnlocked: unlockedAt !== null && Date.now() - unlockedAt < 5 * 60 * 1000,
+      unlockParent: () => setUnlockedAt(Date.now()),
+      lockParent: () => setUnlockedAt(null),
       replaceRepo: async (r) => {
         setReady(false);
         setRepo(r);
@@ -98,7 +116,7 @@ export function StoreProvider({ children, initialRepo = localRepo }: { children:
         setSnap(emptySnapshot());
       },
     }),
-    [ready, snap, device, repo, setDevice, run],
+    [ready, snap, device, repo, setDevice, run, unlockedAt],
   );
 
   return <StoreCtx.Provider value={value}>{children}</StoreCtx.Provider>;

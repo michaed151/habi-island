@@ -13,7 +13,7 @@ import { colors, toyEdge } from '@/ui/theme';
 const BANDS: AgeBand[] = ['3-5', '6-8', '9-12'];
 
 export default function Onboarding() {
-  const { snap, actAsParent, setDevice, device } = useStore();
+  const { snap, actAsParent, setDevice, device, unlockParent } = useStore();
   const [step, setStep] = useState<1 | 2 | 3>(snap.family ? (snap.kids.length ? 3 : 2) : 1);
   const [familyName, setFamilyName] = useState('');
   const [ownerName, setOwnerName] = useState('');
@@ -61,6 +61,7 @@ export default function Onboarding() {
     if (kid && picked.length) {
       actAsParentWith((s, ctx) => picked.reduce((acc, id) => A.applyPack(acc, kid.id, id, ctx), s));
     }
+    unlockParent();
     router.replace('/parent/today');
   }
 
@@ -150,7 +151,14 @@ export default function Onboarding() {
             <Body>已開通 7 天家庭方案試用：大人、孩子不限，不綁卡。到期會回到免費版，小島與紀錄都保留。</Body>
           </Card>
           <BigButton title={picked.length ? `完成，套用 ${picked.length} 個任務包` : '完成'} onPress={finishStep3} />
-          <BigButton title="先跳過，之後再設定" kind="ghost" onPress={() => router.replace('/parent/today')} />
+          <BigButton
+            title="先跳過，之後再設定"
+            kind="ghost"
+            onPress={() => {
+              unlockParent();
+              router.replace('/parent/today');
+            }}
+          />
         </>
       )}
     </Screen>
