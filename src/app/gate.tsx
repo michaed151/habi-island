@@ -3,14 +3,14 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { ROLE_LABEL } from '@/domain/types';
 import { useStore } from '@/data/store';
-import { biometricAvailable, hasPin, unlockWithBiometric, verifyPin } from '@/lib/gate';
+import { biometricAvailable, hasPin, setPin as savePin, unlockWithBiometric, verifyPin } from '@/lib/gate';
 import { BigButton, Body, Chip, H1, Row, Screen } from '@/ui/components';
 import { colors, toyEdge } from '@/ui/theme';
 
 const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
 
 export default function Gate() {
-  const { snap, device, setDevice, unlockParent } = useStore();
+  const { snap, device, setDevice, unlockParent, repoKind } = useStore();
   const [pin, setPin] = useState('');
   const [error, setError] = useState('');
   const [bio, setBio] = useState(false);
@@ -40,6 +40,11 @@ export default function Gate() {
     const next = pin + k;
     setPin(next);
     if (next.length === 4) {
+      if (!pinSet) {
+        // 這台裝置第一次進大人模式（例如家人用邀請碼加入後）：直接設定 PIN
+        await savePin(next);
+        return enter();
+      }
       if (await verifyPin(next)) enter();
       else {
         setError('PIN 碼不對，再試一次');
@@ -52,9 +57,10 @@ export default function Gate() {
     <Screen bg={colors.parentBg} padBottom={40}>
       <View style={{ alignItems: 'center', gap: 6, marginTop: 12 }}>
         <H1>大人模式</H1>
-        <Body soft>{pinSet ? '輸入 4 位數 PIN 碼' : '這台裝置還沒設定 PIN 碼，請用 Face ID／指紋，或先完成新手引導'}</Body>
+        <Body soft>{pinSet ? '輸入 4 位數 PIN 碼' : '第一次在這台裝置使用：請設定 4 位數 PIN 碼'}</Body>
       </View>
-      {members.length > 1 && (
+      {/* 同一台裝置多位大人輪流用時選身分；雲端模式身分由登入帳號決定 */}
+      {repoKind === 'local' && members.length > 1 && (
         <Row style={{ flexWrap: 'wrap', justifyContent: 'center' }}>
           {members.map((m) => (
             <Chip key={m.id} label={`${m.name}（${ROLE_LABEL[m.role]}）`} active={who === m.id} onPress={() => setWho(m.id)} />
