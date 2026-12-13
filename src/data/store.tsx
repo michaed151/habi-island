@@ -1,6 +1,7 @@
 import * as Crypto from 'expo-crypto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
+import { notice } from '@/lib/dialog';
 import { RuleError } from '@/domain/actions';
 import { emptySnapshot, type Ctx, type Snapshot } from '@/domain/types';
 import { loadDevice, saveDevice, wipeDevice, type DeviceState } from './device';
@@ -28,6 +29,10 @@ interface StoreValue {
   reload: () => Promise<void>;
   /** 把這台裝置的資料整份上傳到雲端（第一次改用雲端同步時） */
   uploadLocal: () => Promise<void>;
+  /** 建立匿名帳號、加入或找回家庭後，重新連上雲端並載入資料 */
+  connectCloud: () => Promise<void>;
+  /** 等待所有尚未寫完的雲端變更 */
+  flush: () => Promise<void>;
   /** 大人模式是否已解鎖（只存在記憶體，App 進背景或閒置 5 分鐘後自動上鎖） */
   parentUnlocked: boolean;
   unlockParent: () => void;
@@ -37,7 +42,8 @@ interface StoreValue {
 
 const StoreCtx = createContext<StoreValue | null>(null);
 
-const repoFor = (mode: DeviceState['mode']): Repo => (mode === 'cloud' && cloudConfigured ? makeCloudRepo() : localRepo);
+// 有設定雲端時預設走雲端；使用者明確選「只在這台裝置」才用本機
+const repoFor = (mode: DeviceState['mode']): Repo => (mode !== 'local' && cloudConfigured ? makeCloudRepo() : localRepo);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [repo, setRepo] = useState<Repo>(() => repoFor(loadDevice().mode));
@@ -73,7 +79,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       try {
         s = await repo.load();
       } catch (e) {
-        Alert.alert('讀取雲端資料失敗', String((e as Error)?.message ?? e));
+        notice('讀取雲端資料失敗', String((e as Error)?.message ?? e));
       }
       if (!alive) return;
       let uid: string | null = null;
@@ -106,12 +112,12 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         saveChain.current = saveChain.current
           .then(() => repo.save(prev, next))
           .catch((e) => {
-            Alert.alert('同步失敗', '這次的變更沒有存到雲端，請確認網路後再操作一次。\n' + String(e?.message ?? e));
+            notice('同步失敗', '這次的變更沒有存到雲端，請確認網路後再操作一次。\n' + String(e?.message ?? e));
           });
         return true;
       } catch (e) {
-        if (e instanceof RuleError) Alert.alert('提醒', e.message);
-        else Alert.alert('發生錯誤', String((e as Error)?.message ?? e));
+        if (e instanceof RuleError) notice('提醒', e.message);
+        else notice('發生錯誤', String((e as Error)?.message ?? e));
         return false;
       }
     },
@@ -151,6 +157,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           if (me) setDevice({ memberId: me.id });
         }
       },
+      connectCloud: async () => {
+        const r = makeCloudRepo();
+        const s = await r.load();
+        const uid = (await supabase?.auth.getUser())?.data.user?.id ?? null;
+        const me = s.members.find((m) => m.userId && m.userId === uid);
+        setDevice({ mode: 'cloud', memberId: me?.id ?? null, kidId: null });
+        setUserId(uid);
+        setSnap(s);
+        snapRef.current = s;
+        setRepo(r);
+      },
+      flush: () => saveChain.current,
       uploadLocal: async () => {
         const local = await localRepo.load();
         if (!local.family) return;

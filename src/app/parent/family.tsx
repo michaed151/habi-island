@@ -1,12 +1,15 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
+import { confirm, notice } from '@/lib/dialog';
 import * as A from '@/domain/actions';
 import { can, canAddAdult, canAddKid, entitlement, kidLocked } from '@/domain/logic';
 import { ROLE_LABEL, type AgeBand, type Role } from '@/domain/types';
 import { useStore, useWho } from '@/data/store';
 import { clearPin, isValidPin, setPin } from '@/lib/gate';
-import { disableReminders, enableReminders } from '@/lib/notify';
+import { disableReminders, enableReminders, remindersSupported } from '@/lib/notify';
+import { newRecoveryCode } from '@/lib/platform';
+import { supabase } from '@/data/supabase';
 import { Avatar, AVATARS, type AvatarKey } from '@/ui/art';
 import { Badge, BigButton, Body, Card, Chip, Field, H2, Row, Screen } from '@/ui/components';
 import { BackToKids, ParentTitle } from '@/ui/ParentBits';
@@ -58,12 +61,9 @@ export default function ParentFamily() {
                 title="移除"
                 kind="danger"
                 small
-                onPress={() =>
-                  Alert.alert('移除家人', `確定移除「${m.name}」？`, [
-                    { text: '取消', style: 'cancel' },
-                    { text: '移除', style: 'destructive', onPress: () => actAsParent((s, ctx) => A.removeMember(s, m.id, ctx)) },
-                  ])
-                }
+                onPress={async () => {
+                  if (await confirm('移除家人', `確定移除「${m.name}」？`, '移除', true)) actAsParent((s, ctx) => A.removeMember(s, m.id, ctx));
+                }}
               />
             )}
           </Row>
@@ -72,6 +72,18 @@ export default function ParentFamily() {
           <View style={{ backgroundColor: '#FFF4DC', borderRadius: 16, padding: 12 }}>
             <Text style={{ fontSize: 14, color: colors.ink }}>家人在自己手機安裝哈比島，選「加入家庭」並輸入邀請碼：</Text>
             <Text selectable style={{ fontSize: 28, fontWeight: '900', letterSpacing: 4, color: colors.ink }}>{snap.family.inviteCode}</Text>
+            <BigButton
+              title="重新產生家長恢復碼"
+              kind="ghost"
+              small
+              onPress={async () => {
+                if (!(await confirm('重新產生恢復碼', '舊的恢復碼會失效。新的恢復碼請截圖保存。', '產生'))) return;
+                const code = newRecoveryCode();
+                const { error } = await supabase!.rpc('set_recovery_code', { fid: snap.family!.id, code });
+                if (error) notice('產生失敗', error.message);
+                else notice('新的家長恢復碼', `家庭代碼：${snap.family!.inviteCode}\n恢復碼：${code}\n\n請截圖保存，只給自己。`);
+              }}
+            />
           </View>
         )}
         {isOwner &&
@@ -156,6 +168,7 @@ export default function ParentFamily() {
 
       <Card>
         <H2>設定</H2>
+        {remindersSupported ? (
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 16, fontWeight: '800', color: colors.ink }}>每日任務提醒</Text>
@@ -167,7 +180,7 @@ export default function ParentFamily() {
             onValueChange={async (on) => {
               if (on) {
                 const ok = await enableReminders();
-                if (!ok) Alert.alert('無法開啟提醒', '請到手機設定允許哈比島傳送通知。');
+                if (!ok) notice('無法開啟提醒', '請到手機設定允許哈比島傳送通知。');
                 setDevice({ remindersOn: ok });
               } else {
                 await disableReminders();
@@ -176,6 +189,9 @@ export default function ParentFamily() {
             }}
           />
         </Row>
+        ) : (
+          <Body soft>每日提醒目前只有 Android App 提供，iPhone 網頁版會在下一版加入。</Body>
+        )}
         <Field label="更換家長 PIN 碼（4 位數字）" value={newPin} onChangeText={(t) => setNewPin(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" secureTextEntry />
         <BigButton
           title="更新 PIN 碼"
@@ -185,7 +201,7 @@ export default function ParentFamily() {
           onPress={async () => {
             await setPin(newPin);
             setNewPin('');
-            Alert.alert('已更新', '下次進入大人模式請使用新的 PIN 碼。');
+            notice('已更新', '下次進入大人模式請使用新的 PIN 碼。');
           }}
         />
       </Card>
@@ -202,25 +218,17 @@ export default function ParentFamily() {
           title={isOwner ? '刪除帳號與所有資料' : '退出並刪除我的帳號'}
           kind="danger"
           small
-          onPress={() =>
-            Alert.alert('確定要刪除嗎？', '刪除後無法復原。', [
-              { text: '取消', style: 'cancel' },
-              {
-                text: '永久刪除',
-                style: 'destructive',
-                onPress: async () => {
-                  try {
-                    await disableReminders();
-                    await clearPin();
-                    await resetAll();
-                    router.replace('/');
-                  } catch (e) {
-                    Alert.alert('刪除失敗', String((e as Error)?.message ?? e));
-                  }
-                },
-              },
-            ])
-          }
+          onPress={async () => {
+            if (!(await confirm('確定要刪除嗎？', '刪除後無法復原。', '永久刪除', true))) return;
+            try {
+              await disableReminders();
+              await clearPin();
+              await resetAll();
+              router.replace('/');
+            } catch (e) {
+              notice('刪除失敗', String((e as Error)?.message ?? e));
+            }
+          }}
         />
       </Card>
 

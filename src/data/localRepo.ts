@@ -1,4 +1,4 @@
-import 'expo-sqlite/localStorage/install';
+import { kv } from './kv';
 import { emptySnapshot, Snapshot } from '@/domain/types';
 import type { Repo } from './repo';
 
@@ -8,19 +8,19 @@ export const localRepo: Repo = {
   kind: 'local',
   async load() {
     try {
-      const raw = localStorage.getItem(KEY);
+      const raw = kv.getItem(KEY);
       return raw ? { ...emptySnapshot(), ...(JSON.parse(raw) as Snapshot) } : emptySnapshot();
     } catch {
       return emptySnapshot();
     }
   },
   async save(_prev, next) {
-    localStorage.setItem(KEY, JSON.stringify(next));
+    kv.setItem(KEY, JSON.stringify(next));
   },
   subscribe() {
     return () => {};
   },
   async wipe() {
-    localStorage.removeItem(KEY);
+    kv.removeItem(KEY);
   },
 };

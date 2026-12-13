@@ -1,4 +1,4 @@
-import 'expo-sqlite/localStorage/install';
+import { kv } from './kv';
 
 /** 這台裝置自己的設定（不跨裝置同步）：哪位大人在用、目前選的孩子 */
 export interface DeviceState {
@@ -14,7 +14,7 @@ const empty: DeviceState = { mode: 'unset', memberId: null, kidId: null, reminde
 
 export function loadDevice(): DeviceState {
   try {
-    const raw = localStorage.getItem(KEY);
+    const raw = kv.getItem(KEY);
     return raw ? { ...empty, ...JSON.parse(raw) } : empty;
   } catch {
     return empty;
@@ -22,9 +22,9 @@ export function loadDevice(): DeviceState {
 }
 
 export function saveDevice(d: DeviceState) {
-  localStorage.setItem(KEY, JSON.stringify(d));
+  kv.setItem(KEY, JSON.stringify(d));
 }
 
 export function wipeDevice() {
-  localStorage.removeItem(KEY);
+  kv.removeItem(KEY);
 }

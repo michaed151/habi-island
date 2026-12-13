@@ -189,6 +189,43 @@ begin
   return f.id;
 end $$;
 
+-- ===== 家長恢復碼（免登入模式：換手機或清除資料時用來找回家庭） =====
+create table if not exists public.family_secrets (
+  family_id uuid primary key references public.families(id) on delete cascade,
+  recovery_hash text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.family_secrets enable row level security; -- 不建立任何政策：App 端完全讀不到
+
+create or replace function public.set_recovery_code(fid uuid, code text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if not exists (select 1 from public.members where family_id = fid and user_id = auth.uid() and role = 'owner') then
+    raise exception '只有建立家庭的家長可以設定恢復碼';
+  end if;
+  if length(trim(code)) < 8 then raise exception '恢復碼太短'; end if;
+  insert into public.family_secrets (family_id, recovery_hash)
+  values (fid, crypt(upper(trim(code)), gen_salt('bf')))
+  on conflict (family_id) do update set recovery_hash = excluded.recovery_hash, updated_at = now();
+end $$;
+
+-- 用「家庭代碼（邀請碼）＋恢復碼」把目前這支手機設成家長，舊手機的家長身分會轉移過來
+create or replace function public.recover_family(code text, recovery text)
+returns uuid language plpgsql security definer set search_path = public, extensions as $$
+declare f public.families; h text;
+begin
+  if auth.uid() is null then raise exception '請先開啟 App'; end if;
+  select * into f from public.families where invite_code = upper(trim(code));
+  if f.id is null then raise exception '找不到這個家庭代碼'; end if;
+  select recovery_hash into h from public.family_secrets where family_id = f.id;
+  if h is null or h <> crypt(upper(trim(recovery)), h) then raise exception '恢復碼不正確'; end if;
+  delete from public.members where family_id = f.id and user_id = auth.uid() and role <> 'owner';
+  update public.members set user_id = auth.uid(), status = 'active', updated_at = now()
+    where family_id = f.id and role = 'owner';
+  update public.families set created_by = auth.uid() where id = f.id;
+  return f.id;
+end $$;
+
 -- ===== 刪除帳號與資料（Apple／Google 上架要求） =====
 create or replace function public.delete_my_account() returns void
 language plpgsql security definer set search_path = public, auth as $$
@@ -200,6 +237,8 @@ begin
 end $$;
 
 grant execute on function public.join_family(text, text, text) to authenticated;
+grant execute on function public.set_recovery_code(uuid, text) to authenticated;
+grant execute on function public.recover_family(text, text) to authenticated;
 grant execute on function public.delete_my_account() to authenticated;
 
 -- ===== 即時同步 =====

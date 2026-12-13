@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Pressable, Switch, Text, View } from 'react-native';
+import { Pressable, Switch, Text, View } from 'react-native';
+import { confirm, notice } from '@/lib/dialog';
 import * as A from '@/domain/actions';
 import { dateKey } from '@/domain/logic';
 import { SLOT_LABEL, type Repeat, type Slot } from '@/domain/types';
@@ -32,7 +33,7 @@ export default function TaskEdit() {
   };
 
   function save() {
-    if (repeat.kind === 'weekdays' && repeat.days.length === 0) return Alert.alert('提醒', '請至少選一天');
+    if (repeat.kind === 'weekdays' && repeat.days.length === 0) return notice('提醒', '請至少選一天');
     const ok = actAsParent((s, ctx) => A.upsertTask(s, { id: existing?.id, kidId: kidId!, name, icon, points, slot, repeat, autoApprove }, ctx));
     if (ok) router.back();
   }
@@ -93,12 +94,11 @@ export default function TaskEdit() {
         <BigButton
           title="刪除這個任務"
           kind="danger"
-          onPress={() =>
-            Alert.alert('刪除任務', `確定刪除「${existing.name}」？過去的打卡紀錄會保留。`, [
-              { text: '取消', style: 'cancel' },
-              { text: '刪除', style: 'destructive', onPress: () => actAsParent((s, ctx) => A.archiveTask(s, existing.id, ctx)) && router.back() },
-            ])
-          }
+          onPress={async () => {
+            if (await confirm('刪除任務', `確定刪除「${existing.name}」？過去的打卡紀錄會保留。`, '刪除', true)) {
+              if (actAsParent((s, ctx) => A.archiveTask(s, existing.id, ctx))) router.back();
+            }
+          }}
         />
       )}
       <BigButton title="取消" kind="ghost" onPress={() => router.back()} />

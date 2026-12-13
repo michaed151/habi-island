@@ -1,9 +1,10 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { notice } from '@/lib/dialog';
 import * as A from '@/domain/actions';
 import { useStore } from '@/data/store';
-import { PRODUCTS, purchase, restore, type ProductKey } from '@/lib/purchases';
+import { PRODUCTS, purchase, purchasesReady, restore, type ProductKey } from '@/lib/purchases';
 import { BigButton, Body, Card, H1, H2, Row, Screen } from '@/ui/components';
 import { colors } from '@/ui/theme';
 
@@ -16,15 +17,15 @@ export default function Upgrade() {
   async function buy() {
     const r = await purchase(plan);
     if (r.ok && r.testMode && repoKind === 'cloud') {
-      Alert.alert('測試模式', '雲端版的方案只能由內購伺服器（RevenueCat webhook）更新，測試時請在 Supabase 後台 Table Editor 把 families.plan 改成 family。');
+      notice('測試模式', '雲端版的方案只能由內購伺服器（RevenueCat webhook）更新，測試時請在 Supabase 後台 Table Editor 把 families.plan 改成 family。');
       return;
     }
     if (r.ok) {
       actAsParent((s, ctx) => A.setPlan(s, 'family', ctx));
-      Alert.alert('升級完成', r.testMode ? '（測試模式：未實際扣款）' : '謝謝支持哈比島！');
+      notice('升級完成', r.testMode ? '（測試模式：未實際扣款）' : '謝謝支持哈比島！');
       router.back();
     } else {
-      Alert.alert('付款尚未開放', '內購會在上架版本透過 App Store／Google Play 開放。');
+      notice('付款尚未開放', '內購會在上架版本透過 App Store／Google Play 開放。');
     }
   }
 
@@ -62,17 +63,24 @@ export default function Upgrade() {
         ))}
       </Card>
       <Body soft>不升級也能繼續用免費版：1 位大人、1 位孩子，任務、審核、願望與基本成長島。</Body>
-      <BigButton title={`以 ${PRODUCTS[plan].price} 訂閱`} onPress={buy} />
+      {purchasesReady || __DEV__ ? (
+        <BigButton title={`以 ${PRODUCTS[plan].price} 訂閱`} onPress={buy} />
+      ) : (
+        <Card bg="#FFF4DC" edge="#F1DFB6">
+          <H2>家庭方案即將開放</H2>
+          <Body>目前可以繼續免費使用試用與免費版，所有資料都會保留；開放付費時會在這裡通知你。</Body>
+        </Card>
+      )}
       <Text style={{ fontSize: 12, color: colors.inkSoft, textAlign: 'center' }}>訂閱會自動續訂，可隨時在 App Store／Google Play 取消。</Text>
       <Row style={{ justifyContent: 'center' }}>
-        <BigButton title="輸入折扣碼" kind="ghost" small onPress={() => Alert.alert('折扣碼', '上架後可在 App Store／Google Play 兌換優惠代碼，或於官網輸入折扣碼。')} />
+        <BigButton title="輸入折扣碼" kind="ghost" small onPress={() => notice('折扣碼', '上架後可在 App Store／Google Play 兌換優惠代碼，或於官網輸入折扣碼。')} />
         <BigButton
           title="恢復購買"
           kind="ghost"
           small
           onPress={async () => {
             const r = await restore();
-            Alert.alert('恢復購買', r.testMode ? '測試模式：上架後可恢復在其他裝置的購買。' : r.ok ? '已恢復' : '找不到購買紀錄');
+            notice('恢復購買', r.testMode ? '測試模式：上架後可恢復在其他裝置的購買。' : r.ok ? '已恢復' : '找不到購買紀錄');
           }}
         />
       </Row>

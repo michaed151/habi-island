@@ -4,7 +4,9 @@ import { Platform } from 'react-native';
 // 本機排程提醒（不需推播伺服器）：任務時段提醒＋每晚待審摘要
 const CHANNEL = 'habi-reminders';
 
-Notifications.setNotificationHandler({
+export const remindersSupported = Platform.OS !== 'web';
+
+if (remindersSupported) Notifications.setNotificationHandler({
   handleNotification: async () => ({
     shouldShowBanner: true,
     shouldShowList: true,
@@ -21,6 +23,7 @@ export const REMINDERS = [
 ];
 
 export async function enableReminders(): Promise<boolean> {
+  if (!remindersSupported) return false;
   try {
     if (Platform.OS === 'android') {
       await Notifications.setNotificationChannelAsync(CHANNEL, {
@@ -45,6 +48,7 @@ export async function enableReminders(): Promise<boolean> {
 }
 
 export async function disableReminders() {
+  if (!remindersSupported) return;
   try {
     await Notifications.cancelAllScheduledNotificationsAsync();
   } catch {

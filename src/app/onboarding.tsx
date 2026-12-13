@@ -1,6 +1,9 @@
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import { Alert, Pressable, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
+import { notice } from '@/lib/dialog';
+import { newRecoveryCode } from '@/lib/platform';
+import { supabase } from '@/data/supabase';
 import * as A from '@/domain/actions';
 import { packsFor } from '@/domain/packs';
 import type { AgeBand } from '@/domain/types';
@@ -13,8 +16,9 @@ import { colors, toyEdge } from '@/ui/theme';
 const BANDS: AgeBand[] = ['3-5', '6-8', '9-12'];
 
 export default function Onboarding() {
-  const { snap, actAsParent, setDevice, device, unlockParent, userId } = useStore();
-  const [step, setStep] = useState<1 | 2 | 3>(snap.family ? (snap.kids.length ? 3 : 2) : 1);
+  const { snap, actAsParent, setDevice, device, unlockParent, userId, repoKind, flush } = useStore();
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(snap.family ? (snap.kids.length ? 3 : 2) : 1);
+  const [recovery, setRecovery] = useState<string | null>(null);
   const [familyName, setFamilyName] = useState('');
   const [ownerName, setOwnerName] = useState('');
   const [pin, setPinText] = useState('');
@@ -26,7 +30,7 @@ export default function Onboarding() {
   const kid = snap.kids.find((k) => k.id === device.kidId) ?? snap.kids[0];
 
   async function finishStep1() {
-    if (!isValidPin(pin)) return Alert.alert('提醒', '請設定 4 位數字的家長 PIN 碼');
+    if (!isValidPin(pin)) return notice('提醒', '請設定 4 位數字的家長 PIN 碼');
     setBusy(true);
     await setPin(pin);
     let ownerId = '';
@@ -57,10 +61,32 @@ export default function Onboarding() {
     }
   }
 
-  function finishStep3() {
-    if (kid && picked.length) {
+  async function finishStep3(skip = false) {
+    if (!skip && kid && picked.length) {
       actAsParentWith((s, ctx) => picked.reduce((acc, id) => A.applyPack(acc, kid.id, id, ctx), s));
     }
+    if (repoKind === 'cloud' && supabase && snap.family) {
+      // 雲端模式：等家庭寫進資料庫後，設定家長恢復碼並請家長保存
+      setBusy(true);
+      try {
+        await flush();
+        const code = newRecoveryCode();
+        const { error } = await supabase.rpc('set_recovery_code', { fid: snap.family.id, code });
+        if (error) throw new Error(error.message);
+        setRecovery(code);
+        setStep(4);
+      } catch (e) {
+        notice('恢復碼設定失敗', '可稍後在「大人模式 → 家庭」重新產生。\n' + String((e as Error)?.message ?? e));
+        goParent();
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+    goParent();
+  }
+
+  function goParent() {
     unlockParent();
     router.replace('/parent/today');
   }
@@ -72,7 +98,9 @@ export default function Onboarding() {
 
   return (
     <Screen bg={colors.paper} padBottom={40}>
-      <Text style={{ color: colors.blue, fontWeight: '800', fontSize: 15 }}>第 {step} 步，共 3 步</Text>
+      <Text style={{ color: colors.blue, fontWeight: '800', fontSize: 15 }}>
+        {step === 4 ? '最後一步' : `第 ${step} 步，共 3 步`}
+      </Text>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         {[1, 2, 3].map((i) => (
           <View key={i} style={{ flex: 1, height: 6, borderRadius: 3, backgroundColor: i <= step ? colors.blue : colors.line }} />
@@ -150,15 +178,26 @@ export default function Onboarding() {
           <Card bg="#E2F2E8" edge="#BFE3C9">
             <Body>已開通 7 天家庭方案試用：大人、孩子不限，不綁卡。到期會回到免費版，小島與紀錄都保留。</Body>
           </Card>
-          <BigButton title={picked.length ? `完成，套用 ${picked.length} 個任務包` : '完成'} onPress={finishStep3} />
+          <BigButton title={picked.length ? `完成，套用 ${picked.length} 個任務包` : '完成'} onPress={() => finishStep3()} disabled={busy} />
           <BigButton
             title="先跳過，之後再設定"
             kind="ghost"
-            onPress={() => {
-              unlockParent();
-              router.replace('/parent/today');
-            }}
+            onPress={() => finishStep3(true)}
           />
+        </>
+      )}
+
+      {step === 4 && recovery && snap.family && (
+        <>
+          <H1>請截圖保存這兩組代碼</H1>
+          <Body>換手機、刪掉 App 或清除瀏覽器資料時，要用它們找回你們家的資料。這是唯一的方法。</Body>
+          <Card bg="#FFF4DC" edge="#F1DFB6">
+            <Body soft>家庭代碼（也是邀請家人用的邀請碼）</Body>
+            <Text selectable style={{ fontSize: 32, fontWeight: '900', letterSpacing: 4, color: colors.ink }}>{snap.family.inviteCode}</Text>
+            <Body soft>家長恢復碼（只給自己，不要給其他人）</Body>
+            <Text selectable style={{ fontSize: 32, fontWeight: '900', letterSpacing: 4, color: colors.ink }}>{recovery}</Text>
+          </Card>
+          <BigButton title="我已截圖保存" onPress={goParent} />
         </>
       )}
     </Screen>

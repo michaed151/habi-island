@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { Alert, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { confirm } from '@/lib/dialog';
 import * as A from '@/domain/actions';
 import { balance, can } from '@/domain/logic';
 import { useStore, useWho } from '@/data/store';
@@ -94,12 +95,9 @@ export default function ParentWishes() {
               title="移除"
               kind="danger"
               small
-              onPress={() =>
-                Alert.alert('移除願望', `確定移除「${w.name}」？`, [
-                  { text: '取消', style: 'cancel' },
-                  { text: '移除', style: 'destructive', onPress: () => actAsParent((s, ctx) => A.archiveWish(s, w.id, ctx)) },
-                ])
-              }
+              onPress={async () => {
+                if (await confirm('移除願望', `確定移除「${w.name}」？`, '移除', true)) actAsParent((s, ctx) => A.archiveWish(s, w.id, ctx));
+              }}
             />
           )}
         </Row>
