@@ -1,6 +1,7 @@
 import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/tabs';
 import { useStore } from '@/data/store';
+import { IconFamily, IconTasks, IconToday, IconWish } from '@/ui/ParentIcons';
 import { colors } from '@/ui/theme';
 
 export default function ParentLayout() {
@@ -17,10 +18,10 @@ export default function ParentLayout() {
         tabBarStyle: { height: 64, paddingBottom: 8 },
       }}
     >
-      <Tabs.Screen name="today" options={{ title: '今日' }} />
-      <Tabs.Screen name="tasks" options={{ title: '任務' }} />
-      <Tabs.Screen name="wishes" options={{ title: '願望' }} />
-      <Tabs.Screen name="family" options={{ title: '家庭' }} />
+      <Tabs.Screen name="today" options={{ title: '今日', tabBarIcon: ({ color }) => <IconToday color={String(color)} /> }} />
+      <Tabs.Screen name="tasks" options={{ title: '任務', tabBarIcon: ({ color }) => <IconTasks color={String(color)} /> }} />
+      <Tabs.Screen name="wishes" options={{ title: '願望', tabBarIcon: ({ color }) => <IconWish color={String(color)} /> }} />
+      <Tabs.Screen name="family" options={{ title: '家庭', tabBarIcon: ({ color }) => <IconFamily color={String(color)} /> }} />
       <Tabs.Screen name="task-edit" options={{ href: null }} />
       <Tabs.Screen name="upgrade" options={{ href: null }} />
     </Tabs>

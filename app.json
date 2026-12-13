@@ -51,7 +51,14 @@
       ]
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro",
+      "name": "哈比島",
+      "shortName": "哈比島",
+      "lang": "zh-Hant-TW",
+      "themeColor": "#FFF4DC",
+      "backgroundColor": "#FFF4DC"
     },
     "plugins": [
       "expo-router",
@@ -73,7 +80,8 @@
     ],
     "scheme": "habiisland",
     "experiments": {
-      "typedRoutes": true
+      "typedRoutes": true,
+      "baseUrl": "/habi-island"
     },
     "splash": {
       "image": "./assets/splash-icon.png",
