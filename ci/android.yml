@@ -1,0 +1,52 @@
+name: Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - run: npm ci
+      - name: 版本號（每次建置自動加一，手機才能直接覆蓋更新）
+        run: node -e "const f='app.json',a=require('./'+f);a.expo.android.versionCode=Number(process.env.GITHUB_RUN_NUMBER);require('fs').writeFileSync(f,JSON.stringify(a,null,2))"
+      - name: 產生 Android 原生專案
+        run: npx expo prebuild --platform android --no-install
+        env:
+          CI: '1'
+      - name: 編譯 APK
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,armeabi-v7a --no-daemon
+        env:
+          CI: '1'
+          GRADLE_OPTS: -Xmx4g -Dorg.gradle.jvmargs=-Xmx4g
+      - name: 發佈到固定下載網址
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk habi-island.apk
+          gh release delete android-latest --yes --cleanup-tag || true
+          gh release create android-latest habi-island.apk \
+            --title "哈比島 Android（第 ${GITHUB_RUN_NUMBER} 版）" \
+            --notes "手機開啟 https://github.com/${GITHUB_REPOSITORY}/releases/download/android-latest/habi-island.apk 下載安裝。" \
+            --latest
