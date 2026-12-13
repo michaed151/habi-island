@@ -62,8 +62,18 @@ export function makeCloudRepo(): Repo & { userId: () => Promise<string | null> }
       }
       for (const c of WRITE_ORDER) {
         const { upserts } = diffById(prev[c] as any[], next[c] as any[]);
-        if (upserts.length) {
-          const { error } = await supabase!.from(TABLE[c]).upsert(upserts.map((x) => toRow(x)));
+        if (!upserts.length) continue;
+        // 新資料用 insert、既有資料用 update。
+        // 不用 upsert：upsert 會要求新資料先通過「讀取」權限，建立家庭時第一位成員還不算成員，會被擋下
+        const existed = new Set((prev[c] as any[]).map((x) => x.id));
+        const inserts = upserts.filter((x) => !existed.has(x.id));
+        const updates = upserts.filter((x) => existed.has(x.id));
+        if (inserts.length) {
+          const { error } = await supabase!.from(TABLE[c]).insert(inserts.map((x) => toRow(x)));
+          if (error) throw error;
+        }
+        for (const x of updates) {
+          const { error } = await supabase!.from(TABLE[c]).update(toRow(x)).eq('id', x.id);
           if (error) throw error;
         }
       }

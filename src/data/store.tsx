@@ -61,6 +61,8 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   }, []);
   const snapRef = useRef(snap);
   const saveChain = useRef<Promise<void>>(Promise.resolve());
+  const pending = useRef(0);
+  const staleRemote = useRef(false);
   snapRef.current = snap;
 
   const setDevice = useCallback((patch: Partial<DeviceState>) => {
@@ -91,7 +93,14 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       setUserId(uid);
       setSnap(s);
       setReady(true);
-      off = repo.subscribe((remote) => setSnap(remote));
+      // 自己還有變更在寫入時，先不採用雲端推來的版本，等寫完再重新讀一次，避免畫面被半成品蓋掉
+      off = repo.subscribe((remote) => {
+        if (pending.current > 0) {
+          staleRemote.current = true;
+          return;
+        }
+        setSnap(remote);
+      });
     })();
     return () => {
       alive = false;
@@ -109,10 +118,24 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
         snapRef.current = next;
         setSnap(next);
         // 依序寫入，避免雲端版先寫孩子、後寫家庭造成外鍵錯誤
+        pending.current += 1;
         saveChain.current = saveChain.current
           .then(() => repo.save(prev, next))
           .catch((e) => {
+            staleRemote.current = true;
             notice('同步失敗', '這次的變更沒有存到雲端，請確認網路後再操作一次。\n' + String(e?.message ?? e));
+          })
+          .finally(() => {
+            pending.current -= 1;
+            if (pending.current === 0 && staleRemote.current && repo.kind === 'cloud') {
+              staleRemote.current = false;
+              repo
+                .load()
+                .then((s) => {
+                  if (pending.current === 0) setSnap(s);
+                })
+                .catch(() => {});
+            }
           });
         return true;
       } catch (e) {
