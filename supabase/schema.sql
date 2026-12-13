@@ -252,3 +252,11 @@ begin
     end;
   end loop;
 end $$;
+
+-- 新版 Supabase 專案不會自動開放資料表給 App 讀寫，需明確授權（資料仍受 RLS 保護）
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on
+  public.families, public.members, public.kids, public.tasks,
+  public.checkins, public.ledger, public.wishes, public.wish_requests
+to authenticated;
+grant execute on function public.is_member(uuid) to authenticated;
